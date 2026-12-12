@@ -20,7 +20,7 @@ Pegue o `HarleAccel.exe` na página de [Releases](https://github.com/Harlezinhuu
 
 O HarleAccel usa o **driver oficial e assinado do [Raw Accel](https://github.com/RawAccelOfficial/rawaccel)**, o mesmo que funciona com Vanguard e FACEIT. Em cima dele, traz uma interface nova e ferramentas que o Raw Accel não tem: um teste que lê como você joga e recomenda a curva, um teste cego A/B, diagnóstico do mouse e treino de adaptação.
 
-## Funcionalidades (v0.6)
+## Funcionalidades (v0.7)
 
 **Visual HUD:** o mesmo estilo holográfico da F.R.I.D.A.Y. Usa azul-holograma sobre azul-marinho, cantoneiras nos painéis, linhas de scan, brilho nos títulos e as fontes Tektur, Sora e JetBrains Mono.
 
@@ -37,6 +37,9 @@ O HarleAccel usa o **driver oficial e assinado do [Raw Accel](https://github.com
 - **Base intocada.** Em movimento lento a curva fica em 1x, então a sens do jogo continua a mesma.
 - **Editor de curva.** Estilos Linear, Natural e Personalizada. Tem curva explicada ao passar o mouse, estilos prontos (Flicker, Tracker, Híbrido), splitter X/Y, rotação e angle snapping do driver em "Avançado".
 - **Histórico de curvas** e **importar/exportar** o `settings.json` do Raw Accel.
+
+**Curva que evolui** (exclusivo do HarleAccel)
+- A curva aprende com as suas partidas reais. Depois de cada flick, o app vê se a mão voltou (passou do ponto) ou continuou (ficou curto). Quando o jogo fecha, ele propõe um ajuste pequeno na força da aceleração. Você aceita ou recusa, e a sens base nunca muda.
 
 **Descobrir e treinar**
 - **Buscador de sens (PSA, às cegas).** São 5 rodadas comparando uma sens mais baixa com uma mais alta, sem saber qual é qual, até achar a sua faixa (uns ±2%).

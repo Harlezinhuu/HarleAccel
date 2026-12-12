@@ -14,7 +14,7 @@
 
   <ItemGroup>
     <Compile Include="../../src/HarleAccel/Core/*.cs"
-             Exclude="../../src/HarleAccel/Core/RawInput.cs;../../src/HarleAccel/Core/ProfileRecorder.cs"
+             Exclude="../../src/HarleAccel/Core/RawInput.cs;../../src/HarleAccel/Core/ProfileRecorder.cs;../../src/HarleAccel/Core/EvolveService.cs"
              Link="Core/%(Filename)%(Extension)" />
     <None Include="rawaccel_reference.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

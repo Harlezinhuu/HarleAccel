@@ -12,7 +12,7 @@ namespace HarleAccel.Core
     /// <summary>
     /// Lê o mouse pelo Raw Input do Windows, inclusive com outra janela em foco (RIDEV_INPUTSINK).
     /// É só LEITURA: não injeta nada, não toca no jogo. É o mesmo tipo de leitura que softwares de mouse e o OBS fazem.
-    /// Só pode existir um listener ativo por vez.
+    /// Vários ouvintes podem existir ao mesmo tempo (todos recebem os mesmos eventos).
     /// </summary>
     public sealed class RawMouseListener : IDisposable
     {
@@ -25,65 +25,81 @@ namespace HarleAccel.Core
         /// <summary>Ticks do Stopwatch por segundo (para converter os timestamps).</summary>
         public static double TicksPerSecond => Stopwatch.Frequency;
 
-        readonly HwndSource _source;
-        const int BufSize = 1024;
-        readonly IntPtr _buf = Marshal.AllocHGlobal(BufSize); // reaproveitado: o mouse pode mandar milhares de eventos por segundo
+        // Uma janela de mensagens só, compartilhada por todos os ouvintes.
+        // Antes só podia existir uma leitura por vez; agora a gravação da curva que evolui
+        // roda em segundo plano junto com os testes.
+        static HwndSource? _source;
+        static IntPtr _buf;
+        const int BufSize = 1024; // reaproveitado: o mouse pode mandar milhares de eventos por segundo
+        static readonly System.Collections.Generic.List<RawMouseListener> _listeners = new();
+        static RawMouseListener[] _snapshot = Array.Empty<RawMouseListener>();
         bool _disposed;
-        static RawMouseListener? _active;
+
+        /// <summary>Quantos ouvintes estão ativos (para testes e diagnóstico).</summary>
+        public static int ActiveCount => _listeners.Count;
 
         public RawMouseListener()
         {
-            if (_active != null) throw new InvalidOperationException("Já existe uma leitura do mouse em andamento.");
-
-            // janela invisível só para receber mensagens
-            var p = new HwndSourceParameters("HarleAccelRawInput")
+            if (_source == null)
             {
-                Width = 0,
-                Height = 0,
-                WindowStyle = 0,
-                ParentWindow = new IntPtr(-3), // HWND_MESSAGE
-            };
-            _source = new HwndSource(p);
-            _source.AddHook(WndProc);
-
-            var dev = new RAWINPUTDEVICE[]
-            {
-                new() { usUsagePage = 0x01, usUsage = 0x02, dwFlags = RIDEV_INPUTSINK, hwndTarget = _source.Handle }
-            };
-            if (!RegisterRawInputDevices(dev, 1, (uint)Marshal.SizeOf<RAWINPUTDEVICE>()))
-            {
-                _source.Dispose();
-                Marshal.FreeHGlobal(_buf);
-                throw new InvalidOperationException("Não consegui ler o mouse (RegisterRawInputDevices falhou).");
+                // janela invisível só para receber mensagens
+                var p = new HwndSourceParameters("HarleAccelRawInput")
+                {
+                    Width = 0,
+                    Height = 0,
+                    WindowStyle = 0,
+                    ParentWindow = new IntPtr(-3), // HWND_MESSAGE
+                };
+                var source = new HwndSource(p);
+                var dev = new RAWINPUTDEVICE[]
+                {
+                    new() { usUsagePage = 0x01, usUsage = 0x02, dwFlags = RIDEV_INPUTSINK, hwndTarget = source.Handle }
+                };
+                if (!RegisterRawInputDevices(dev, 1, (uint)Marshal.SizeOf<RAWINPUTDEVICE>()))
+                {
+                    source.Dispose();
+                    throw new InvalidOperationException("Não consegui ler o mouse (RegisterRawInputDevices falhou).");
+                }
+                _buf = Marshal.AllocHGlobal(BufSize);
+                source.AddHook(WndProc);
+                _source = source;
             }
-            _active = this;
+            _listeners.Add(this);
+            _snapshot = _listeners.ToArray();
         }
 
-        IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+        static IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
         {
             if (msg != WM_INPUT) return IntPtr.Zero;
 
             uint size = 0;
             uint headerSize = (uint)Marshal.SizeOf<RAWINPUTHEADER>();
             GetRawInputData(lParam, RID_INPUT, IntPtr.Zero, ref size, headerSize);
-            if (size == 0 || size > BufSize) return IntPtr.Zero;
+            if (size == 0 || size > BufSize || _buf == IntPtr.Zero) return IntPtr.Zero;
 
-            IntPtr buf = _buf;
             try
             {
-                if (GetRawInputData(lParam, RID_INPUT, buf, ref size, headerSize) != size) return IntPtr.Zero;
-                var header = Marshal.PtrToStructure<RAWINPUTHEADER>(buf);
+                if (GetRawInputData(lParam, RID_INPUT, _buf, ref size, headerSize) != size) return IntPtr.Zero;
+                var header = Marshal.PtrToStructure<RAWINPUTHEADER>(_buf);
                 if (header.dwType != RIM_TYPEMOUSE) return IntPtr.Zero;
 
-                var mouse = Marshal.PtrToStructure<RAWMOUSE>(buf + (int)headerSize);
+                var mouse = Marshal.PtrToStructure<RAWMOUSE>(_buf + (int)headerSize);
                 long ts = Stopwatch.GetTimestamp();
-
-                if ((mouse.usFlags & MOUSE_MOVE_ABSOLUTE) == 0 && (mouse.lLastX != 0 || mouse.lLastY != 0))
-                    Moved?.Invoke(mouse.lLastX, mouse.lLastY, ts);
-
+                bool moved = (mouse.usFlags & MOUSE_MOVE_ABSOLUTE) == 0 && (mouse.lLastX != 0 || mouse.lLastY != 0);
                 ushort bf = mouse.usButtonFlags;
-                if ((bf & (RI_MOUSE_LEFT_BUTTON_DOWN | RI_MOUSE_LEFT_BUTTON_UP)) != 0)
-                    Buttons?.Invoke((bf & RI_MOUSE_LEFT_BUTTON_DOWN) != 0, (bf & RI_MOUSE_LEFT_BUTTON_UP) != 0, ts);
+                bool button = (bf & (RI_MOUSE_LEFT_BUTTON_DOWN | RI_MOUSE_LEFT_BUTTON_UP)) != 0;
+                if (!moved && !button) return IntPtr.Zero;
+
+                foreach (var l in _snapshot)
+                {
+                    if (l._disposed) continue;
+                    try
+                    {
+                        if (moved) l.Moved?.Invoke(mouse.lLastX, mouse.lLastY, ts);
+                        if (button) l.Buttons?.Invoke((bf & RI_MOUSE_LEFT_BUTTON_DOWN) != 0, (bf & RI_MOUSE_LEFT_BUTTON_UP) != 0, ts);
+                    }
+                    catch (Exception ex) { CrashLog.Write(ex, "rawinput"); }
+                }
             }
             catch { }
             return IntPtr.Zero;
@@ -93,6 +109,11 @@ namespace HarleAccel.Core
         {
             if (_disposed) return;
             _disposed = true;
+            _listeners.Remove(this);
+            _snapshot = _listeners.ToArray();
+            if (_listeners.Count > 0 || _source == null) return;
+
+            // último ouvinte: desliga a leitura
             var dev = new RAWINPUTDEVICE[]
             {
                 new() { usUsagePage = 0x01, usUsage = 0x02, dwFlags = RIDEV_REMOVE, hwndTarget = IntPtr.Zero }
@@ -100,8 +121,9 @@ namespace HarleAccel.Core
             RegisterRawInputDevices(dev, 1, (uint)Marshal.SizeOf<RAWINPUTDEVICE>());
             _source.RemoveHook(WndProc);
             _source.Dispose();
+            _source = null;
             Marshal.FreeHGlobal(_buf);
-            if (_active == this) _active = null;
+            _buf = IntPtr.Zero;
         }
 
         // ------------------------------------------------------------------ "está jogando?"

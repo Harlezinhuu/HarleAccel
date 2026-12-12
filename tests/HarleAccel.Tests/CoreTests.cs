@@ -454,3 +454,157 @@ namespace HarleAccel.Tests
             Assert.All(Games.All, g => Assert.InRange(g.Fov, 60, 150));
     }
 }
+
+namespace HarleAccel.Tests
+{
+    public class CurvaQueEvoluiTests
+    {
+        const int Dpi = 800;
+        static int Counts(double cmS) => (int)Math.Round(cmS * ProfileAnalyzer.BinSeconds / SensMath.CmPerInch * Dpi);
+
+        /// <summary>Flick em sino no eixo X começando em t0, depois uma correção opcional.</summary>
+        static List<MoveBin> Flick(double t0, double peak, int dir, double correctionCmS, int correctionBins, double pause = 0.05)
+        {
+            var bins = new List<MoveBin>();
+            const int n = 16;
+            double t = t0;
+            for (int k = 0; k < n; k++)
+            {
+                int c = Counts(peak * Math.Sin(Math.PI * k / (n - 1)));
+                if (c != 0) bins.Add(new MoveBin(t, dir * c, 0));
+                t += ProfileAnalyzer.BinSeconds;
+            }
+            t += pause;
+            for (int k = 0; k < correctionBins; k++)
+            {
+                bins.Add(new MoveBin(t, Counts(correctionCmS), 0));
+                t += ProfileAnalyzer.BinSeconds;
+            }
+            return bins;
+        }
+
+        [Fact]
+        public void Flick_que_volta_conta_como_passou() =>
+            Assert.Equal(1, CurveEvolution.Analyze(Flick(0, 80, +1, -8, 6), Dpi, null).Over);
+
+        [Fact]
+        public void Flick_que_continua_depois_de_parar_conta_como_faltou() =>
+            Assert.Equal(1, CurveEvolution.Analyze(Flick(0, 80, +1, +8, 6), Dpi, null).Under);
+
+        [Fact]
+        public void Flick_que_para_conta_como_direto() =>
+            Assert.Equal(1, CurveEvolution.Analyze(Flick(0, 80, +1, 0, 0), Dpi, null).Direct);
+
+        [Fact]
+        public void Flick_para_a_esquerda_tambem_funciona() =>
+            Assert.Equal(1, CurveEvolution.Analyze(Flick(0, 80, -1, +8, 6), Dpi, null).Over);
+
+        [Fact]
+        public void Outro_flick_logo_depois_nao_conta()
+        {
+            var bins = Flick(0, 80, +1, 0, 0);
+            bins.AddRange(Flick(0.2, 90, -1, 0, 0));
+            var st = CurveEvolution.Analyze(bins, Dpi, null);
+            Assert.Equal(1, st.Unknown);  // o primeiro virou troca de alvo
+            Assert.Equal(1, st.Direct);   // o segundo parou certinho
+        }
+
+        [Fact]
+        public void Movimento_lento_nao_e_flick() =>
+            Assert.Equal(0, CurveEvolution.Analyze(Flick(0, 20, +1, -5, 6), Dpi, null).Classified);
+
+        [Fact]
+        public void Decide_so_com_dados_suficientes_e_acima_do_ruido()
+        {
+            Assert.Null(CurveEvolution.Decide(10, 5, 5));
+            Assert.Equal(-1, CurveEvolution.Decide(over: 60, under: 20, direct: 40));
+            Assert.Equal(+1, CurveEvolution.Decide(over: 15, under: 55, direct: 50));
+            Assert.Equal(0, CurveEvolution.Decide(over: 30, under: 28, direct: 60));
+        }
+
+        [Fact]
+        public void Passo_diminui_quando_a_direcao_inverte()
+        {
+            Assert.Equal(0.12, CurveEvolution.NextStep(0.12, 0, -1), 9);
+            Assert.Equal(0.12, CurveEvolution.NextStep(0.12, -1, -1), 9);
+            Assert.Equal(0.06, CurveEvolution.NextStep(0.12, -1, +1), 9);
+            Assert.Equal(CurveEvolution.MinStep, CurveEvolution.NextStep(0.04, +1, -1), 9);
+        }
+
+        [Fact]
+        public void Ajuste_linear_mexe_so_na_parte_acelerada()
+        {
+            var p = new AccelProfile { Dpi = Dpi, X = AxisCurve.Linear(8, 0.01, 1.6) };
+            double before = p.MultX(60);
+            Assert.True(before > 1.05 && before < 1.6);
+            var q = CurveEvolution.Scale(p, 1.12, 60)!;
+            Assert.Equal(1 + (before - 1) * 1.12, q.MultX(60), 3);
+            Assert.Equal(1.0, q.MultX(4), 6);              // sens base intocada
+            Assert.Equal(1 + 0.6 * 1.12, q.X.CapY, 6);
+        }
+
+        [Fact]
+        public void Ajuste_natural_e_personalizada()
+        {
+            var nat = new AccelProfile { Dpi = Dpi, X = AxisCurve.Natural(6, 0.1, 1.5) };
+            Assert.Equal(1.45, CurveEvolution.Scale(nat, 0.9, 60)!.X.Limit, 6);
+
+            var lut = new AccelProfile { Dpi = Dpi };
+            lut.X.SetPoints(new[] { (10.0, 1.0), (40.0, 1.3), (80.0, 1.6) });
+            var pts = CurveEvolution.Scale(lut, 0.9, 60)!.X.GetPoints();
+            Assert.Equal(1.0, pts[0].Mult, 3);
+            Assert.Equal(1.27, pts[1].Mult, 3);
+            Assert.Equal(1.54, pts[2].Mult, 3);
+        }
+
+        [Fact]
+        public void Sem_curva_nao_evolui() =>
+            Assert.Null(CurveEvolution.Scale(AccelProfile.Neutral(Dpi), 1.1, 60));
+    }
+}
+
+namespace HarleAccel.Tests
+{
+    public class CurvaQueEvoluiSimulacaoTests
+    {
+        /// <summary>
+        /// Jogador simulado: a "curva ideal" dele dá 1.30x nos flicks. Quanto mais longe disso,
+        /// mais ele passa do ponto (curva forte) ou fica curto (curva fraca). Ruído incluso.
+        /// O ciclo aceita toda proposta e precisa chegar perto do ideal sem ficar oscilando.
+        /// </summary>
+        [Theory]
+        [InlineData(1.80)]
+        [InlineData(1.10)]
+        public void Converge_para_a_curva_ideal_sem_oscilar(double startCap)
+        {
+            const double ideal = 1.30, vRef = 60;
+            var rnd = new Random(7);
+            var p = new AccelProfile { Dpi = 800, X = AxisCurve.Natural(6, 0.06, startCap) };
+            double step = CurveEvolution.StartStep;
+            int lastDir = 0, reversals = 0;
+
+            for (int round = 0; round < 25; round++)
+            {
+                double m = p.MultX(vRef);
+                double bias = Math.Clamp((m - ideal) * 1.5, -0.4, 0.4);
+                int over = 0, under = 0, direct = 0;
+                for (int i = 0; i < 160; i++)
+                {
+                    double u = rnd.NextDouble();
+                    if (u < 0.25 + bias / 2) over++;
+                    else if (u < 0.50) under++;
+                    else direct++;
+                }
+                int? dir = CurveEvolution.Decide(over, under, direct);
+                if (dir is null or 0) continue;
+                if (lastDir != 0 && dir == -lastDir) reversals++;
+                p = CurveEvolution.Scale(p, 1 + dir.Value * step, vRef)!;
+                step = CurveEvolution.NextStep(step, lastDir, dir.Value);
+                lastDir = dir.Value;
+            }
+
+            Assert.InRange(p.MultX(vRef), ideal - 0.06, ideal + 0.06);
+            Assert.True(reversals <= 6, $"inverteu {reversals} vezes");
+        }
+    }
+}

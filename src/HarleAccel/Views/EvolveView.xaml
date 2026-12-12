@@ -1,0 +1,79 @@
+<!-- HarleAccel — Criado por Harle. (c) 2026.
+     Pode modificar e redistribuir mantendo os creditos e deixando claro que e baseado no HarleAccel. Ver LICENSE.
+     https://github.com/Harlezinhuu/HarleAccel -->
+<UserControl x:Class="HarleAccel.Views.EvolveView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="clr-namespace:HarleAccel.Controls">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Margin="0,0,8,0">
+            <TextBlock Text="Curva que evolui" Style="{StaticResource H1}"/>
+            <TextBlock Style="{StaticResource Sub}" Margin="0,4,0,18"
+                       Text="A sua curva aprende com as suas partidas. Enquanto você joga, o app olha o que a mão faz logo depois de cada flick: se volta (passou do ponto) ou se continua (faltou). Quando o jogo fecha e já tem dados suficientes, ele propõe um ajuste pequeno, e você decide se aplica."/>
+
+            <!-- Ligar -->
+            <Border Style="{StaticResource CardBorder}">
+                <StackPanel>
+                    <DockPanel>
+                        <Button x:Name="ToggleBtn" DockPanel.Dock="Right" Style="{StaticResource Primary}" Click="Toggle_Click" Padding="22,10" VerticalAlignment="Center"/>
+                        <StackPanel>
+                            <TextBlock x:Name="StateTitle" Style="{StaticResource H2}" Margin="0,0,0,2"/>
+                            <TextBlock x:Name="StateText" FontSize="13" TextWrapping="Wrap" Foreground="{StaticResource Muted}"/>
+                        </StackPanel>
+                    </DockPanel>
+                    <TextBlock Style="{StaticResource Sub}" FontSize="12" Margin="0,14,0,0" LineHeight="20">
+                        • Nunca muda nada durante a partida, e nunca sem você aceitar.
+                        <LineBreak/>• A sua sens base (movimentos lentos) nunca muda. O ajuste é só na força da aceleração.
+                        <LineBreak/>• Cada ajuste é pequeno (uns 3 a 4% nos flicks) e vai diminuindo até a curva estabilizar.
+                        <LineBreak/>• Deixe o HarleAccel aberto enquanto joga (pode minimizar). Ele só lê o mouse com o jogo em foco.
+                    </TextBlock>
+                </StackPanel>
+            </Border>
+
+            <!-- Proposta -->
+            <Border x:Name="ProposalCard" Style="{StaticResource CardBorder}" Margin="0,16,0,0" Visibility="Collapsed"
+                    BorderBrush="{StaticResource Accent}">
+                <StackPanel>
+                    <TextBlock Text="AJUSTE PROPOSTO" Style="{StaticResource Label}"/>
+                    <TextBlock x:Name="ProposalTitle" Style="{StaticResource H2}" TextWrapping="Wrap"/>
+                    <TextBlock x:Name="ProposalText" FontSize="13" TextWrapping="Wrap" LineHeight="21" Foreground="{StaticResource Silver}" Margin="0,0,0,10"/>
+                    <c:CurveChart x:Name="ProposalChart" Height="220" Margin="0,0,0,10"/>
+                    <TextBlock Text="Linha pontilhada cinza: a sua curva hoje. Linha azul: como fica com o ajuste." FontSize="11" Foreground="{StaticResource Muted}" Margin="0,0,0,12"/>
+                    <WrapPanel>
+                        <Button x:Name="AcceptBtn" Content="Aplicar ajuste" Style="{StaticResource Primary}" Click="Accept_Click" Margin="0,0,8,8"/>
+                        <Button x:Name="RejectBtn" Content="Recusar" Style="{StaticResource Ghost}" Click="Reject_Click" Margin="0,0,8,8"/>
+                    </WrapPanel>
+                    <TextBlock x:Name="ProposalStatus" FontSize="12" TextWrapping="Wrap"/>
+                </StackPanel>
+            </Border>
+
+            <!-- Aprendizado -->
+            <Border Style="{StaticResource CardBorder}" Margin="0,16,0,0">
+                <StackPanel>
+                    <TextBlock Text="Aprendizado" Style="{StaticResource H2}"/>
+                    <TextBlock x:Name="LiveText" FontSize="13" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                    <DockPanel Margin="0,0,0,4">
+                        <TextBlock x:Name="ProgressText" DockPanel.Dock="Right" FontFamily="{DynamicResource DataFont}" FontSize="12" Foreground="{StaticResource Muted}"/>
+                        <TextBlock Text="Até a próxima análise" FontSize="12" Foreground="{StaticResource Muted}"/>
+                    </DockPanel>
+                    <ProgressBar x:Name="Progress" Height="4" Maximum="1" Foreground="{StaticResource Accent}" Background="{StaticResource Line}" BorderThickness="0" Margin="0,0,0,12"/>
+                    <TextBlock x:Name="PendingText" FontSize="13" TextWrapping="Wrap" LineHeight="21" Foreground="{StaticResource Silver}"/>
+                    <TextBlock x:Name="LastSessionText" FontSize="12" TextWrapping="Wrap" LineHeight="19" Foreground="{StaticResource Muted}" Margin="0,8,0,0"/>
+                </StackPanel>
+            </Border>
+
+            <!-- Histórico -->
+            <Border Style="{StaticResource CardBorder}" Margin="0,16,0,0">
+                <StackPanel>
+                    <TextBlock Text="Histórico de ajustes" Style="{StaticResource H2}"/>
+                    <StackPanel x:Name="StepsPanel"/>
+                    <WrapPanel Margin="0,10,0,0">
+                        <Button x:Name="UndoBtn" Content="Desfazer último ajuste" Click="Undo_Click" Margin="0,0,8,8"/>
+                        <Button Content="Zerar aprendizado" Style="{StaticResource Ghost}" Click="Reset_Click" Margin="0,0,8,8"/>
+                    </WrapPanel>
+                    <TextBlock x:Name="HistoryStatus" FontSize="12" TextWrapping="Wrap"/>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

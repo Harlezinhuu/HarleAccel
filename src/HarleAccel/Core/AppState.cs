@@ -54,6 +54,9 @@ namespace HarleAccel.Core
         /// </summary>
         public bool NeutralActive { get; set; }
 
+        /// <summary>Curva que evolui: o que já aprendeu e o que está propondo.</summary>
+        public EvolveState Evolve { get; set; } = new();
+
         // ------------------------------------------------------------------
 
         public static string Folder =>

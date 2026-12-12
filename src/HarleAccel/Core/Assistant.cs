@@ -199,7 +199,17 @@ namespace HarleAccel.Core
                     ["curva_recomendada"] = rep.Recommended?.Describe(),
                 };
             }
-            var recent = st.AimResults.TakeLast(6).ToList();
+            var ev = st.Evolve;
+            o["curva_que_evolui"] = new JsonObject
+            {
+                ["ativada"] = ev.Enabled,
+                ["estavel"] = ev.Stable,
+                ["flicks_desde_ultima_analise"] = ev.Pending.Classified,
+                ["passou_do_ponto"] = ev.Pending.Over, ["ficou_curto"] = ev.Pending.Under, ["direto"] = ev.Pending.Direct,
+                ["tem_proposta_pendente"] = ev.Proposal != null,
+                ["ajustes_aplicados"] = ev.Steps.Count(x => x.Kind == "aplicado"),
+            };
+                        var recent = st.AimResults.TakeLast(6).ToList();
             if (recent.Count > 0)
             {
                 var sum = AimDiagnosis.Sum(recent);

@@ -36,6 +36,7 @@ namespace HarleAccel.Views
             ["historico"] = ("history", "Histórico"),
             ["teste_de_perfil"] = ("profile", "Teste de Perfil"),
             ["buscador_de_sens"] = ("finder", "Buscador de sens"),
+            ["curva_que_evolui"] = ("evolve", "Curva que evolui"),
             ["aim_test"] = ("aim", "Aim Test e A/B"),
             ["diagnostico"] = ("tools", "Diagnóstico do mouse"),
             ["treino"] = ("training", "Treino"),

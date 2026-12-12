@@ -33,6 +33,7 @@ namespace HarleAccel
             ["sens"] = "Calculando a sensibilidade",
             ["curve"] = "Ajustando a curva",
             ["history"] = "Vendo o histórico de curvas",
+            ["evolve"] = "Na curva que evolui",
             ["profile"] = "No Teste de Perfil",
             ["finder"] = "Buscando a sens ideal",
             ["aim"] = "No aim test",
@@ -55,6 +56,7 @@ namespace HarleAccel
                 ["sens"] = () => new SensView(),
                 ["curve"] = () => new CurveView(),
                 ["history"] = () => new HistoryView(),
+                ["evolve"] = () => new EvolveView(),
                 ["profile"] = () => new ProfileTestView(),
                 ["finder"] = () => new SensFinderView(),
                 ["aim"] = () => new AimView(),
@@ -71,6 +73,7 @@ namespace HarleAccel
                 ["sens"] = NavSens,
                 ["curve"] = NavCurve,
                 ["history"] = NavHistory,
+                ["evolve"] = NavEvolve,
                 ["profile"] = NavProfile,
                 ["finder"] = NavFinder,
                 ["aim"] = NavAim,
@@ -95,7 +98,9 @@ namespace HarleAccel
                 if (AppState.Current.NeutralActive) await DriverService.EndNeutralAsync();
 
                 AutoStart.Sync(); // mantém a reaplicação no login (e atualiza o caminho se o .exe mudou de lugar)
-                StartGameWatch(); // mostra no Discord o jogo aberto junto com o status
+                StartGameWatch(); // jogo aberto: Discord e curva que evolui
+                EvolveService.Changed += () => Dispatcher.BeginInvoke(new Action(RefreshEvolveBanner));
+                RefreshEvolveBanner();
 
                 await TrainingLibrary.LoadAsync();
 
@@ -117,6 +122,7 @@ namespace HarleAccel
                 Close();
                 return;
             }
+            EvolveService.EndSession(); // fechou o app no meio de uma partida: guarda o que já leu
             await DiscordRpc.ClearAsync();
         }
 
@@ -160,6 +166,7 @@ namespace HarleAccel
             Host.Content = view;
             _current = key;
             UpdatePresence();
+            if (key == "evolve") EvolveBanner.Visibility = Visibility.Collapsed;
         }
 
         // ------------------------------------------------------------------ Discord
@@ -169,16 +176,31 @@ namespace HarleAccel
         readonly System.Windows.Threading.DispatcherTimer _gameTimer = new() { Interval = TimeSpan.FromSeconds(10) };
         bool _gameChecking;
 
+        bool _gameWatchStarted;
+
+        /// <summary>Jogo aberto agora (null = nenhum), da última checagem.</summary>
+        public string? CurrentGame => _game;
+
         void StartGameWatch()
         {
+            if (_gameWatchStarted) return;
+            _gameWatchStarted = true;
             _gameTimer.Tick += async (_, _) => await CheckGameAsync();
             _gameTimer.Start();
             _ = CheckGameAsync();
         }
 
+        /// <summary>Ligar a curva que evolui com o Discord desligado: checa o jogo na hora.</summary>
+        public void EnsureGameWatch()
+        {
+            StartGameWatch();
+            _ = CheckGameAsync();
+        }
+
         async Task CheckGameAsync()
         {
-            if (_gameChecking || !AppState.Current.Settings.DiscordEnabled) return;
+            var st = AppState.Current;
+            if (_gameChecking || !(st.Settings.DiscordEnabled || st.Evolve.Enabled)) return;
             _gameChecking = true;
             try
             {
@@ -187,6 +209,7 @@ namespace HarleAccel
                 _game = game;
                 _gameStart = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
                 UpdatePresence();
+                EvolveService.OnGameChanged(game); // grava a partida; quando o jogo fecha, analisa
             }
             catch { }
             finally { _gameChecking = false; }
@@ -228,6 +251,28 @@ namespace HarleAccel
         }
 
         void UpdateLater_Click(object sender, RoutedEventArgs e) => UpdateBanner.Visibility = Visibility.Collapsed;
+
+        // ------------------------------------------------------------------ curva que evolui
+
+        DateTime? _evolveLaterFor; // "Depois" vale só para aquela proposta
+
+        public void RefreshEvolveBanner()
+        {
+            var pr = AppState.Current.Evolve.Proposal;
+            NavEvolve.Tag = pr != null ? "AJUSTE" : AppState.Current.Evolve.Enabled ? "" : "NOVO";
+            bool show = pr != null && _evolveLaterFor != pr.Date && _current != "evolve";
+            if (pr != null)
+                EvolveBannerText.Text = $"A sua curva aprendeu com as últimas partidas e tem um ajuste para você: {(pr.Dir < 0 ? "um pouco menos" : "um pouco mais")} de aceleração nos flicks.";
+            EvolveBanner.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        void EvolveSee_Click(object sender, RoutedEventArgs e) => Navigate("evolve");
+
+        void EvolveLater_Click(object sender, RoutedEventArgs e)
+        {
+            _evolveLaterFor = AppState.Current.Evolve.Proposal?.Date;
+            EvolveBanner.Visibility = Visibility.Collapsed;
+        }
 
         // ------------------------------------------------------------------ driver
 
