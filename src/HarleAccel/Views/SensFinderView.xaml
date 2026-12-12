@@ -16,9 +16,9 @@
                     <TextBlock Text="Ponto de partida" Style="{StaticResource H2}"/>
                     <TextBlock x:Name="BaseText" FontSize="14" TextWrapping="Wrap" Margin="0,0,0,8"/>
                     <TextBlock Style="{StaticResource Sub}" FontSize="12" Margin="0,0,0,14" LineHeight="20">
-                        • São 5 rodadas, uns 3 minutos no total. O app muda a sens pelo driver só durante o teste e devolve tudo no final.
+                        • São 5 rodadas, uns 3 minutos no total. O teste simula o seu jogo em primeira pessoa (mesma sens, cm/360 e FOV) e lê o mouse igual o jogo lê, já com a sua curva.
                         <LineBreak/>• Escolha pela sensação: qual foi mais confortável e precisa. Os números aparecem depois de cada escolha.
-                        <LineBreak/>• O teste é na tela do Windows, não dentro do jogo. Use o resultado como ponto de partida e confirme jogando.
+                        <LineBreak/>• Não mexe na sua sens nem no driver: a sens diferente só existe dentro do teste. Mesmo assim, confirme o resultado jogando umas partidas.
                     </TextBlock>
                     <StackPanel Orientation="Horizontal">
                         <Button x:Name="StartBtn" Content="Começar" Style="{StaticResource Primary}" Click="Start_Click" Padding="22,10"/>

@@ -37,10 +37,8 @@ namespace HarleAccel.Views
             if (_running) return;
             var st = AppState.Current;
             BaseText.Text = $"{st.Game.Name} · sens {AssistantTools.FormatSens(st.Game, st.Sens)} · {st.Dpi} DPI · {Ui.N(st.Cm360, "0.#")} cm/360";
-            bool ok = DriverService.Status == DriverStatus.Active;
-            StartBtn.IsEnabled = ok;
-            if (!ok) Ui.SetStatus(Status, "O buscador muda a sens pelo driver durante o teste, então precisa do driver ativo (Assistente).", false);
-            else if (SystemCheck.IsEnhancePointerPrecisionOn() == true) Ui.SetStatus(Status, "Desligue o “Aumentar precisão do ponteiro” do Windows antes (tela Início), senão o resultado sai torto.", false);
+            StartBtn.IsEnabled = st.Sens > 0;
+            if (st.Sens <= 0) Ui.SetStatus(Status, "Coloque a sua sens e o jogo na tela Sensibilidade antes.", false);
             else Status.Text = "";
         }
 
@@ -49,19 +47,14 @@ namespace HarleAccel.Views
         async void Start_Click(object sender, RoutedEventArgs e)
         {
             var st = AppState.Current;
-            if (DriverService.Status != DriverStatus.Active) return;
+            if (st.Sens <= 0) return;
             if (ProfileTestView.Recording) { Ui.SetStatus(Status, "Termine o Teste de Perfil antes.", false); return; }
 
             _finder = new SensFinder();
-            _base = (st.Applied ?? AccelProfile.Neutral(st.Dpi)).Clone();
-            _base.Dpi = st.Dpi;
+            _base = DriverService.Status == DriverStatus.Active ? st.Applied : null;
             _baseSens = st.Sens;
             _game = st.Game;
             _runs.Clear();
-
-            // marca que o driver está com uma mudança temporária: se o app fechar, ele devolve tudo
-            st.NeutralActive = true;
-            AppState.Save();
 
             _running = Running = true;
             StartBtn.IsEnabled = false;
@@ -85,28 +78,24 @@ namespace HarleAccel.Views
             double two = _oneIsLow ? f.High : f.Low;
 
             _r1 = await Play(one, $"Rodada {f.Round + 1} de {SensFinder.Rounds}  ·  Versão ①");
-            if (_r1 == null) { await Stop("Cancelado. Sua sens e a sua curva voltaram ao normal."); return; }
+            if (_r1 == null) { await Stop("Cancelado."); return; }
             _r2 = await Play(two, $"Rodada {f.Round + 1} de {SensFinder.Rounds}  ·  Versão ②");
-            if (_r2 == null) { await Stop("Cancelado. Sua sens e a sua curva voltaram ao normal."); return; }
+            if (_r2 == null) { await Stop("Cancelado."); return; }
 
             _runs.Add((one, _r1));
             _runs.Add((two, _r2));
             ChoicePanel.Visibility = Visibility.Visible;
         }
 
-        /// <summary>Aplica a sens multiplicada e roda um aim test de 15 s.</summary>
-        async Task<AimResult?> Play(double factor, string title)
+        /// <summary>
+        /// Roda um aim test de 15 s simulando o jogo com a sens multiplicada.
+        /// Não mexe no driver: a sua curva continua aplicada e a sens muda só dentro do teste.
+        /// </summary>
+        Task<AimResult?> Play(double factor, string title)
         {
-            var p = _base!.Clone();
-            p.SensMultiplier = (_base.SensMultiplier > 0 ? _base.SensMultiplier : 1) * factor;
-            Ui.SetStatus(Status, "Preparando...", true);
-            var (ok, msg) = await DriverService.ApplyAsync(p);
-            if (!ok) { Ui.SetStatus(Status, msg, false); return null; }
-            Status.Text = "";
-
-            var w = new AimTestWindow(15, title);
+            var w = new AimTestWindow(15, title, factor, showSens: false);
             w.ShowDialog();
-            return w.Result;
+            return Task.FromResult(w.Result);
         }
 
         void Pick1_Click(object sender, RoutedEventArgs e) => Pick(_oneIsLow ? -1 : +1, "①");
@@ -183,13 +172,13 @@ namespace HarleAccel.Views
         }
 
         async void Cancel_Click(object sender, RoutedEventArgs e) =>
-            await Stop("Cancelado. Sua sens e a sua curva voltaram ao normal.");
+            await Stop("Cancelado.");
 
         async Task Stop(string? message)
         {
-            await DriverService.EndNeutralAsync(); // devolve a curva e a sens originais
+            await Task.Yield();
             _running = Running = false;
-            StartBtn.IsEnabled = DriverService.Status == DriverStatus.Active;
+            StartBtn.IsEnabled = AppState.Current.Sens > 0;
             CancelBtn.Visibility = Visibility.Collapsed;
             if (message != null)
             {

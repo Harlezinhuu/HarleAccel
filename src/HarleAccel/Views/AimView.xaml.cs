@@ -202,9 +202,6 @@ namespace HarleAccel.Views
 
         void Single_Click(object sender, RoutedEventArgs e)
         {
-            if (SystemCheck.IsEnhancePointerPrecisionOn() == true)
-                Ui.SetStatus(SingleStatus, "Aviso: a precisão do ponteiro do Windows está ligada e vai interferir.", false);
-
             var cur = CurrentA();
             var w = new AimTestWindow(45, "Aim test · 45 segundos");
             w.ShowDialog();

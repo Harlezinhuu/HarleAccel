@@ -434,3 +434,23 @@ namespace HarleAccel.Tests
             Assert.Null(GameDetector.Match(new[] { "explorer", "chrome", "Discord" }));
     }
 }
+
+namespace HarleAccel.Tests
+{
+    public class SimulacaoDoJogoTests
+    {
+        [Fact]
+        public void Sens_do_teste_gira_igual_ao_jogo()
+        {
+            // Valorant 0.1 a 1600 DPI: 1 polegada de mouse = 1600 contagens × 0.07 × 0.1 = 11.2°
+            var g = Games.ByName("Valorant");
+            double degPerCount = g.Yaw * 0.1;
+            Assert.Equal(11.2, 1600 * degPerCount, 6);
+            Assert.Equal(360 * 2.54 / 11.2, SensMath.Cm360(1600, 0.1, g), 6);
+        }
+
+        [Fact]
+        public void Todo_jogo_tem_fov_valido() =>
+            Assert.All(Games.All, g => Assert.InRange(g.Fov, 60, 150));
+    }
+}

@@ -14,21 +14,22 @@ namespace HarleAccel.Core
     /// Um jogo e o "yaw" dele: quantos graus a câmera gira por contagem do mouse com sens 1.
     /// Fontes: valores públicos usados pelos conversores de sensibilidade (mouse-sensitivity, csdb etc).
     /// </summary>
-    public sealed record Game(string Name, double Yaw, GameKind Kind, string SensHint);
+    /// <param name="Fov">FOV horizontal padrão em 16:9 (só muda o visual do aim test, não o cm/360).</param>
+    public sealed record Game(string Name, double Yaw, GameKind Kind, string SensHint, double Fov = 103);
 
     public static class Games
     {
         public static readonly IReadOnlyList<Game> All = new List<Game>
         {
             new("Valorant",              0.07,     GameKind.Tatico,       "ex.: 0.40"),
-            new("Counter-Strike 2",      0.022,    GameKind.Tatico,       "ex.: 1.20"),
-            new("Fortnite (%)",          0.005555, GameKind.BattleRoyale, "em %, ex.: 8.0"),
-            new("Apex Legends",          0.022,    GameKind.BattleRoyale, "ex.: 1.50"),
+            new("Counter-Strike 2",      0.022,    GameKind.Tatico,       "ex.: 1.20", 106.26),
+            new("Fortnite (%)",          0.005555, GameKind.BattleRoyale, "em %, ex.: 8.0", 112),
+            new("Apex Legends",          0.022,    GameKind.BattleRoyale, "ex.: 1.50", 106.26),
             new("Overwatch 2",           0.0066,   GameKind.Hero,         "ex.: 5.00"),
             new("CoD: Warzone / BO6",    0.0066,   GameKind.BattleRoyale, "ex.: 6.00"),
             new("Destiny 2",             0.0066,   GameKind.Hero,         "ex.: 6.00"),
             new("Deadlock",              0.022,    GameKind.Hero,         "ex.: 1.50"),
-            new("KovaaK's (escala CS)",  0.022,    GameKind.Tatico,       "ex.: 1.20"),
+            new("KovaaK's (escala CS)",  0.022,    GameKind.Tatico,       "ex.: 1.20", 103),
         };
 
         public static Game ByName(string? name) =>

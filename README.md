@@ -46,7 +46,7 @@ O HarleAccel usa o **driver oficial e assinado do [Raw Accel](https://github.com
   - Recomenda uma curva já com o split X/Y e a rotação.
   - Só conta o tempo com o jogo em foco e o cursor escondido. A curva fica desligada durante o teste (opcional) e volta sozinha.
 - **Teste cego A/B.** São 4 rodadas de 30 s alternando duas curvas sem dizer qual é qual. Só depois que você escolhe o app revela qual era cada uma e mostra os números.
-- **Antes e depois.** Aim test de 45 s, com o histórico agrupado por curva.
+- **Antes e depois.** Aim test de 45 s em primeira pessoa, que simula o seu jogo (sens, cm/360 e FOV) lendo o mouse pelo Raw Input, com o histórico agrupado por curva.
 - **Diagnóstico do mouse.** Medidor de DPI real (com régua) e detector de angle snapping do sensor.
 - **Treino de adaptação.** Rotinas de 36 minutos por estilo e nível, no **Aim Lab (grátis)** ou no KovaaK's.
   - Os cenários vêm das rotinas públicas do Voltaic.
