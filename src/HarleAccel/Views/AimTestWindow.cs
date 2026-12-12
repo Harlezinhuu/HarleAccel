@@ -181,7 +181,7 @@ namespace HarleAccel.Views
             if (_running && _hasTarget)
             {
                 _path.Add(new AimDiagnosis.Sample(_targetClock.Elapsed.TotalSeconds, _camYaw * _pxPerDeg, -_camPitch * _pxPerDeg));
-                if (_path.Count > 6000) _path.RemoveAt(0);
+                if (_path.Count > 8000) _path.RemoveRange(0, 2000);
             }
         }
 

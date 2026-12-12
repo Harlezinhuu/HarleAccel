@@ -26,6 +26,8 @@ namespace HarleAccel.Core
         public static double TicksPerSecond => Stopwatch.Frequency;
 
         readonly HwndSource _source;
+        const int BufSize = 1024;
+        readonly IntPtr _buf = Marshal.AllocHGlobal(BufSize); // reaproveitado: o mouse pode mandar milhares de eventos por segundo
         bool _disposed;
         static RawMouseListener? _active;
 
@@ -51,6 +53,7 @@ namespace HarleAccel.Core
             if (!RegisterRawInputDevices(dev, 1, (uint)Marshal.SizeOf<RAWINPUTDEVICE>()))
             {
                 _source.Dispose();
+                Marshal.FreeHGlobal(_buf);
                 throw new InvalidOperationException("Não consegui ler o mouse (RegisterRawInputDevices falhou).");
             }
             _active = this;
@@ -63,9 +66,9 @@ namespace HarleAccel.Core
             uint size = 0;
             uint headerSize = (uint)Marshal.SizeOf<RAWINPUTHEADER>();
             GetRawInputData(lParam, RID_INPUT, IntPtr.Zero, ref size, headerSize);
-            if (size == 0 || size > 1024) return IntPtr.Zero;
+            if (size == 0 || size > BufSize) return IntPtr.Zero;
 
-            IntPtr buf = Marshal.AllocHGlobal((int)size);
+            IntPtr buf = _buf;
             try
             {
                 if (GetRawInputData(lParam, RID_INPUT, buf, ref size, headerSize) != size) return IntPtr.Zero;
@@ -82,10 +85,7 @@ namespace HarleAccel.Core
                 if ((bf & (RI_MOUSE_LEFT_BUTTON_DOWN | RI_MOUSE_LEFT_BUTTON_UP)) != 0)
                     Buttons?.Invoke((bf & RI_MOUSE_LEFT_BUTTON_DOWN) != 0, (bf & RI_MOUSE_LEFT_BUTTON_UP) != 0, ts);
             }
-            finally
-            {
-                Marshal.FreeHGlobal(buf);
-            }
+            catch { }
             return IntPtr.Zero;
         }
 
@@ -100,6 +100,7 @@ namespace HarleAccel.Core
             RegisterRawInputDevices(dev, 1, (uint)Marshal.SizeOf<RAWINPUTDEVICE>());
             _source.RemoveHook(WndProc);
             _source.Dispose();
+            Marshal.FreeHGlobal(_buf);
             if (_active == this) _active = null;
         }
 

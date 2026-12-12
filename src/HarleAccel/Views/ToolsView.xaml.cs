@@ -81,11 +81,16 @@ namespace HarleAccel.Views
             _listener.Moved += OnDpiMove;
         }
 
+        long _lastDpiText;
+
         void OnDpiMove(int dx, int dy, long ts)
         {
             if (!_dragging) return;
             _sumX += dx;
             _sumY += dy;
+            // o mouse manda até milhares de eventos por segundo: atualizar a tela em todos trava o app
+            if ((ts - _lastDpiText) / RawMouseListener.TicksPerSecond < 0.05) return;
+            _lastDpiText = ts;
             double counts = Math.Sqrt((double)_sumX * _sumX + (double)_sumY * _sumY);
             DpiLive.Text = $"{counts:0} counts...";
         }
@@ -153,7 +158,9 @@ namespace HarleAccel.Views
         int _chunkX, _chunkY;
         double _px, _py;
         Polyline? _path;
-        DispatcherTimer? _snapTimer;
+        readonly List<Point> _pathPoints = new();
+        bool _pathDirty;
+        DispatcherTimer? _snapTimer, _drawTimer;
         DateTime _snapEnd;
         const double ChunkCounts = 40;
 
@@ -169,8 +176,13 @@ namespace HarleAccel.Views
             _px = SnapCanvas.ActualWidth / 2;
             _py = SnapCanvas.ActualHeight / 2;
             _path = new Polyline { Stroke = Ui.Res("AccentHi"), StrokeThickness = 1.5 };
-            _path.Points.Add(new Point(_px, _py));
+            _pathPoints.Clear();
+            _pathPoints.Add(new Point(_px, _py));
+            _pathDirty = true;
             SnapCanvas.Children.Add(_path);
+            _drawTimer = new DispatcherTimer(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(33) };
+            _drawTimer.Tick += (_, _) => DrawPath();
+            _drawTimer.Start();
 
             _listener!.Moved += OnSnapMove;
             _snapEnd = DateTime.Now.AddSeconds(15);
@@ -182,6 +194,8 @@ namespace HarleAccel.Views
                 if (left <= 0)
                 {
                     _snapTimer!.Stop();
+                    _drawTimer?.Stop();
+                    DrawPath();
                     await EndAsync();
                     SnapStart.IsEnabled = true;
                     SnapLive.Text = "";
@@ -208,9 +222,24 @@ namespace HarleAccel.Views
                 double w = SnapCanvas.ActualWidth, h = SnapCanvas.ActualHeight;
                 _px = Math.Clamp(_px + dx * 0.15, 0, w);
                 _py = Math.Clamp(_py + dy * 0.15, 0, h);
-                _path.Points.Add(new Point(_px, _py));
-                if (_path.Points.Count > 4000) _path.Points.RemoveAt(0);
+                // só guarda o ponto se andou pelo menos 1.5 px (com mouse de 8000 Hz quase todo evento é menor)
+                var last = _pathPoints[^1];
+                if (Math.Abs(_px - last.X) + Math.Abs(_py - last.Y) >= 1.5)
+                {
+                    _pathPoints.Add(new Point(_px, _py));
+                    if (_pathPoints.Count > 2500) _pathPoints.RemoveRange(0, 500);
+                    _pathDirty = true;
+                }
             }
+        }
+
+        void DrawPath()
+        {
+            if (_path == null || !_pathDirty) return;
+            _pathDirty = false;
+            var pc = new PointCollection(_pathPoints);
+            pc.Freeze();
+            _path.Points = pc;
         }
 
         void ShowSnapResult()

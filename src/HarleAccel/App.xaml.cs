@@ -15,16 +15,62 @@ namespace HarleAccel
     {
         static System.Threading.Mutex? _single;
 
+        /// <summary>
+        /// Já tem um HarleAccel aberto. Se ele estiver respondendo, só traz a janela para frente.
+        /// Se estiver travado (ou sem janela, preso em segundo plano), oferece fechar e abrir de novo.
+        /// Retorna true se este aqui pode continuar abrindo.
+        /// </summary>
+        static bool HandleOtherInstance()
+        {
+            try
+            {
+                using var me = System.Diagnostics.Process.GetCurrentProcess();
+                var others = System.Diagnostics.Process.GetProcessesByName(me.ProcessName).Where(p => p.Id != me.Id).ToList();
+                var alive = others.FirstOrDefault(p => p.MainWindowHandle != IntPtr.Zero && p.Responding);
+                if (alive != null)
+                {
+                    if (IsIconic(alive.MainWindowHandle)) ShowWindow(alive.MainWindowHandle, 9); // SW_RESTORE
+                    SetForegroundWindow(alive.MainWindowHandle);
+                    return false;
+                }
+                if (others.Count == 0) return false;
+
+                // pode ser só a reaplicação do login (--apply), que fecha sozinha em segundos
+                try { if (_single!.WaitOne(4000)) return true; }
+                catch (System.Threading.AbandonedMutexException) { return true; }
+
+                var r = MessageBox.Show(
+                    "O HarleAccel anterior travou e ficou preso em segundo plano.\n\nFechar ele e abrir de novo?",
+                    "HarleAccel", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+                if (r != MessageBoxResult.Yes) return false;
+
+                foreach (var p in others)
+                {
+                    try { p.Kill(); p.WaitForExit(3000); } catch { }
+                }
+                // a trava do processo antigo é liberada quando ele morre
+                try { return _single!.WaitOne(3000); }
+                catch (System.Threading.AbandonedMutexException) { return true; }
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr hWnd);
+        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool ShowWindow(IntPtr hWnd, int cmd);
+        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool IsIconic(IntPtr hWnd);
+
         protected override void OnStartup(StartupEventArgs e)
         {
             bool applyMode = e.Args.Any(a => a.Equals(AutoStart.ApplyArg, StringComparison.OrdinalIgnoreCase));
 
             // só uma janela do app por vez (duas brigariam pelo driver e pela leitura do mouse)
             _single = new System.Threading.Mutex(true, @"Local\HarleAccel.SingleInstance", out bool first);
+            if (!first && !applyMode) first = HandleOtherInstance();
             if (!first)
             {
-                if (!applyMode)
-                    MessageBox.Show("O HarleAccel já está aberto.", "HarleAccel", MessageBoxButton.OK, MessageBoxImage.Information);
                 Shutdown();
                 return;
             }
