@@ -58,6 +58,40 @@ namespace HarleAccel.Views
 
         public AimResult? Result { get; private set; }
 
+        bool _paused;
+        readonly TextBlock _pauseText = new()
+        {
+            Text = "PAUSADO\nClique aqui para continuar",
+            FontSize = 28,
+            TextAlignment = TextAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            Foreground = new SolidColorBrush(Color.FromRgb(0xE4, 0xEC, 0xFF)),
+            Visibility = Visibility.Collapsed,
+            IsHitTestVisible = false,
+        };
+
+        /// <summary>Alt-tab no meio do teste: para o relógio, solta o cursor e ignora o mouse até voltar.</summary>
+        void Pause(bool on)
+        {
+            if (_closing || _raw == null || on == _paused) return;
+            _paused = on;
+            _pauseText.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+            Cursor = on ? Cursors.Arrow : Cursors.None;
+            if (on)
+            {
+                _clock.Stop();
+                _targetClock.Stop();
+                LockCursor(false);
+            }
+            else
+            {
+                _clock.Start();
+                if (_running) _targetClock.Start();
+                LockCursor(true);
+            }
+        }
+
         /// <param name="sensFactor">Multiplica a sens do jogo só dentro do teste (Buscador de sens).</param>
         /// <param name="showSens">False no Buscador, que é às cegas.</param>
         public AimTestWindow(double seconds, string title, double sensFactor = 1.0, bool showSens = true)
@@ -119,6 +153,7 @@ namespace HarleAccel.Views
                 Margin = new Thickness(0, 4, 0, 0),
             });
             grid.Children.Add(center);
+            grid.Children.Add(_pauseText);
             Content = grid;
             _centerPanel = center;
 
@@ -126,6 +161,9 @@ namespace HarleAccel.Views
             Loaded += OnLoaded;
             KeyDown += (_, e) => { if (e.Key == Key.Escape) { Result = null; Close(); } };
             Closed += OnClosed;
+            Deactivated += (_, _) => Pause(true);
+            Activated += (_, _) => Pause(false);
+            MouseLeftButtonDown += (_, _) => { if (_paused) Activate(); };
         }
 
         void OnLoaded(object sender, RoutedEventArgs e)
@@ -144,8 +182,10 @@ namespace HarleAccel.Views
             {
                 _big.FontSize = 22;
                 _big.Text = ex.Message.Contains("andamento")
-                    ? "Termine o Teste de Perfil antes de abrir o aim test."
+                    ? "Já tem outra medição do mouse aberta (Teste de Perfil ou Diagnóstico). Termine ela antes."
                     : "Não consegui ler o mouse.";
+                _big.TextWrapping = TextWrapping.Wrap;
+                _big.MaxWidth = 900;
                 var t = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2.5) };
                 t.Tick += (_, _) => { t.Stop(); Close(); };
                 t.Start();
@@ -175,7 +215,7 @@ namespace HarleAccel.Views
 
         void OnMove(int dx, int dy, long ts)
         {
-            if (_closing) return;
+            if (_closing || _paused) return;
             _camYaw += dx * _degPerCount;
             _camPitch = Math.Clamp(_camPitch - dy * _degPerCount, -89, 89);
             if (_running && _hasTarget)
@@ -187,7 +227,7 @@ namespace HarleAccel.Views
 
         void OnButtons(bool down, bool up, long ts)
         {
-            if (!down || !_running || !_hasTarget || _closing) return;
+            if (!down || !_running || !_hasTarget || _closing || _paused) return;
 
             double ang = AngleBetween(_camYaw, _camPitch, _tYaw, _tPitch);
             double radiusDeg = Math.Atan((RadiusPx + 1) / _f) * 180 / Math.PI;

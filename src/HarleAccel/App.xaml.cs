@@ -79,6 +79,8 @@ namespace HarleAccel
             if (AppState.Current.Settings.GeminiModel == "gemini-3.5-flash-lite")
                 AppState.Current.Settings.GeminiModel = GeminiClient.DefaultModel;
             DispatcherUnhandledException += OnUnhandled;
+            AppDomain.CurrentDomain.UnhandledException += (_, ev) => CrashLog.Write(ev.ExceptionObject as Exception, "fatal");
+            TaskScheduler.UnobservedTaskException += (_, ev) => { CrashLog.Write(ev.Exception, "task"); ev.SetObserved(); };
             base.OnStartup(e);
 
             if (applyMode)
@@ -140,8 +142,10 @@ namespace HarleAccel
 
         void OnUnhandled(object sender, DispatcherUnhandledExceptionEventArgs e)
         {
-            MessageBox.Show("Algo deu errado:\n\n" + e.Exception.Message, "HarleAccel",
-                MessageBoxButton.OK, MessageBoxImage.Error);
+            CrashLog.Write(e.Exception, "ui");
+            MessageBox.Show("Algo deu errado:\n\n" + e.Exception.Message +
+                "\n\nO detalhe ficou salvo em:\n" + CrashLog.FilePath + "\nSe for reportar o erro, mande esse arquivo.",
+                "HarleAccel", MessageBoxButton.OK, MessageBoxImage.Error);
             e.Handled = true;
         }
     }

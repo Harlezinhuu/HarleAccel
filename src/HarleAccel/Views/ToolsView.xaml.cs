@@ -22,6 +22,21 @@ namespace HarleAccel.Views
         public ToolsView()
         {
             InitializeComponent();
+            // saiu da aba no meio de uma medição: encerra, senão a leitura do mouse
+            // e a curva desligada ficam presas até fechar o app
+            Unloaded += async (_, _) => await CancelMeasurementAsync();
+        }
+
+        async System.Threading.Tasks.Task CancelMeasurementAsync()
+        {
+            if (_listener == null) return;
+            _snapTimer?.Stop();
+            _drawTimer?.Stop();
+            _dragging = false;
+            await EndAsync();
+            DpiStart.IsEnabled = SnapStart.IsEnabled = true;
+            if (DpiLive.Text.Length > 0) DpiLive.Text = "Medição cancelada (você saiu da tela).";
+            if (SnapLive.Text.Length > 0) SnapLive.Text = "Medição cancelada (você saiu da tela).";
         }
 
         public void Refresh() { }
